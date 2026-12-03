@@ -15,7 +15,11 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c99")
 # cross-compiling it is built with a separate host compiler (see below), so
 # the definitions and include directories are kept in variables for both.
 set(mig_definitions)
-if (NOT DARLING_HOST_MACOS)
+# m5: a FreeBSD host has BSD <sys/_types.h> already (renaming its __int64_t breaks it, as on macOS) but
+# no Mach headers: take the bundled ones after the system's and supply only the Darwin type they need.
+if (CMAKE_HOST_SYSTEM_NAME STREQUAL "FreeBSD")
+	set(_mig_freebsd_host TRUE)
+elseif (NOT DARLING_HOST_MACOS)
 	list(APPEND mig_definitions -Du_int=unsigned -D__int64_t=int64_t -D__int32_t=int32_t -D__darwin_natural_t=unsigned -D__uint32_t=uint32_t -D__uint16_t=uint16_t -D__uint64_t=uint64_t -D_BSD_I386__TYPES_H_)
 	if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
 		list(APPEND mig_definitions -D_BSD_ARM__TYPES_H_ -D__arm64__)
@@ -32,7 +36,13 @@ else()
 	set(mig_include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/darling/include ${CMAKE_CURRENT_SOURCE_DIR}/darling/include/mach)
 endif()
 list(APPEND mig_include_dirs ${CMAKE_CURRENT_SOURCE_DIR}/migcom.tproj)
-include_directories(${mig_include_dirs})
+if (_mig_freebsd_host)
+	include_directories(${CMAKE_CURRENT_SOURCE_DIR}/migcom.tproj)
+	add_compile_options(-idirafter ${CMAKE_CURRENT_SOURCE_DIR}/darling/include
+		-include ${CMAKE_CURRENT_SOURCE_DIR}/darling/freebsd-host-types.h)
+else()
+	include_directories(${mig_include_dirs})
+endif()
 
 BISON_TARGET(MyParser migcom.tproj/parser.y ${CMAKE_CURRENT_BINARY_DIR}/parser.c)
 FLEX_TARGET(MyScanner migcom.tproj/lexxer.l ${CMAKE_CURRENT_BINARY_DIR}/lexer.c)
